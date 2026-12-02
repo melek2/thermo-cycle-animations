@@ -1,0 +1,54 @@
+# Thermodynamic Cycle Animations
+
+Animated teaching aids for four thermodynamic cycles. Each animation shows the hardware and the property diagrams moving together, so students can connect what the machine is doing to where the state is on the diagram.
+
+| Cycle | Hardware view | Diagrams | Working fluid model |
+|---|---|---|---|
+| Otto | piston and cylinder with spark plug | P-v, T-s | ideal gas, constant specific heats |
+| Diesel | piston and cylinder with fuel injector | P-v, T-s | ideal gas, constant specific heats |
+| Rankine | pump, boiler, turbine, condenser loop | T-s, P-v (log axes) | water, IAPWS-IF97 |
+| Vapor-compression refrigeration | compressor, condenser, valve, evaporator loop | T-s, P-h | R-134a, CoolProp |
+
+## Use it in class
+
+Open `index.html` in a browser (double-click it). No server and no internet connection are needed.
+
+- Pick a cycle with the tabs or keys `1` to `4`.
+- Click a process to jump to it. The active process is highlighted as the animation plays.
+- Pause with `Space`, step one frame at a time with the arrow keys, and slow down to 0.5× or 0.25×.
+- Press `F` for full screen when projecting.
+- Each cycle comes with its assumptions, key relations, the numbers used, and discussion questions.
+- "Download GIF" gives the looping GIF for slides.
+
+## Repository layout
+
+```
+index.html                 the teaching page
+animations/                the GIFs, plus MP4 copies that the page plays
+scripts/                   one Python script per cycle, and generate_all.py
+requirements.txt           Python packages needed to regenerate
+```
+
+## Change the numbers
+
+Each script has its inputs as plain variables at the top (compression ratio, pressures, temperatures, refrigerant, frame counts). Edit them, then rebuild.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+python scripts/generate_all.py            # all four cycles
+python scripts/generate_all.py rankine    # just one
+```
+
+`generate_all.py` writes the GIFs into `animations/`. If `ffmpeg` is installed (`brew install ffmpeg`), it also rebuilds the MP4 files; without it the page falls back to the GIFs.
+
+The numbers shown in the text panels of `index.html` (inputs, state table, results) are stored in the `CYCLES` list near the top of its script block. If you change a cycle's inputs, update those entries to match; each script prints its states and results when it runs. If you change `frames_by_process` in a script, update the matching `frames` entry so that clicking a process still jumps to the right place.
+
+## Modeling notes
+
+- Otto and Diesel are cold-air-standard cycles. Piston strokes are eased in time for a natural look; the state path itself is exact.
+- Rankine: the pump temperature rise on the T-s diagram is deliberately stretched so that it is visible (the true rise is about 0.2 K). The plot is labeled "3 → 4 not to scale". All printed property values are true values.
+- Refrigeration: enthalpy and entropy use the ASHRAE reference state (zero for saturated liquid at −40 °C). The throttling leg is dashed because it is irreversible.
+- In the two plant animations the state changes only while the dot is inside a component and holds in the connecting pipes.

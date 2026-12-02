@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermodynamic Cycle Animations</title>
+<style>
+  :root {
+    --page: #f6f7f9; --card: #ffffff; --ink: #1c2330; --muted: #5b6577; --line: #dde2ea;
+    --accent: #1565d8; --chip: #eef1f6; --shadow: 0 1px 2px rgba(20,30,50,.06), 0 6px 20px rgba(20,30,50,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #12161d; --card: #1b212b; --ink: #e8ecf3; --muted: #9aa5b8; --line: #2c3442; --accent: #6aa5ff; --chip: #242c39; --shadow: none; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { max-width: 1180px; margin: 0 auto; padding: 28px 20px 8px; }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1180px; margin: 0 auto; padding: 12px 20px 60px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 16px; }
+  .tab { text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+         color: var(--ink); cursor: pointer; font: inherit; box-shadow: var(--shadow); }
+  .tab strong { display: block; font-size: 17px; }
+  .tab span { color: var(--muted); font-size: 13.5px; }
+  .tab[aria-selected="true"] { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; }
+  .tab kbd { float: right; }
+  kbd { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px;
+        border-radius: 5px; padding: 1px 6px; color: var(--muted); background: var(--chip); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .player { padding: 14px; }
+  .stage { background: #ffffff; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  .stage video, .stage img { display: block; width: 100%; height: auto; }
+  .stage:fullscreen { display: flex; align-items: center; justify-content: center; border-radius: 0; border: 0; }
+  .stage:fullscreen video, .stage:fullscreen img { max-height: 100vh; object-fit: contain; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .step { border: 1px solid var(--line); border-left: 6px solid var(--step-color); border-radius: 10px; padding: 9px 11px;
+          background: var(--card); color: var(--ink); cursor: pointer; font: inherit; text-align: left; }
+  .step b { display: block; color: var(--step-color); filter: saturate(1.1); }
+  .step small { color: var(--muted); display: block; line-height: 1.35; }
+  .step.active { background: var(--chip); border-color: var(--step-color); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  .controls .spacer { flex: 1; }
+  button.ctl, a.ctl { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 9px; padding: 7px 12px;
+                      font: inherit; font-size: 14.5px; cursor: pointer; text-decoration: none; }
+  button.ctl[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .group { display: inline-flex; gap: 4px; align-items: center; }
+  .group label { color: var(--muted); font-size: 13.5px; margin-right: 2px; }
+  .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-top: 16px; }
+  .panel { padding: 16px 18px; }
+  h2 { margin: 0 0 8px; font-size: 18px; }
+  h3 { margin: 16px 0 6px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  ul { margin: 6px 0 0; padding-left: 20px; }
+  li { margin: 4px 0; }
+  .eq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 17.5px; background: var(--chip);
+        border-radius: 8px; padding: 8px 12px; margin: 6px 0; overflow-x: auto; white-space: nowrap; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; margin-top: 6px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child, th:last-child.text, td:last-child.text { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+  .fact { background: var(--chip); border-radius: 9px; padding: 8px 11px; }
+  .fact small { color: var(--muted); display: block; }
+  .fact b { font-size: 17px; }
+  code, pre { font: 13.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { background: var(--chip); border-radius: 9px; padding: 10px 12px; overflow-x: auto; margin: 6px 0; }
+  .note { color: var(--muted); font-size: 14px; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; font-weight: 600; padding: 14px 18px; }
+  details .panel { padding-top: 0; }
+  @media (max-width: 900px) { .tabs, .steps { grid-template-columns: repeat(2, 1fr); } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Thermodynamic Cycle Animations</h1>
+  <p>Pick a cycle. The animation shows the hardware and the property diagrams moving together. Click a process to jump to it, slow it down, or step frame by frame.</p>
+</header>
+
+<main>
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <section class="card player">
+    <div class="stage" id="stage">
+      <video id="video" loop muted playsinline autoplay></video>
+      <img id="gif" alt="" hidden>
+    </div>
+    <div class="steps" id="steps"></div>
+    <div class="controls">
+      <button class="ctl" id="playPause" title="Space">Pause</button>
+      <span class="group">
+        <button class="ctl" id="stepBack" title="Left arrow">◀ Frame</button>
+        <button class="ctl" id="stepForward" title="Right arrow">Frame ▶</button>
+      </span>
+      <span class="group" id="speeds">
+        <label>Speed</label>
+        <button class="ctl" data-speed="0.25">0.25×</button>
+        <button class="ctl" data-speed="0.5">0.5×</button>
+        <button class="ctl" data-speed="1" aria-pressed="true">1×</button>
+      </span>
+      <span class="spacer"></span>
+      <button class="ctl" id="present" title="F">Full screen</button>
+      <a class="ctl" id="downloadGif" download>Download GIF</a>
+    </div>
+    <p class="note" id="fallbackNote" hidden>Video controls are unavailable for this cycle, so the looping GIF is shown instead.</p>
+  </section>
+
+  <div class="grid">
+    <section class="card panel">
+      <h2 id="title"></h2>
+      <p id="summary"></p>
+      <h3>Assumptions</h3>
+      <ul id="assumptions"></ul>
+      <h3>Key relations</h3>
+      <div id="relations"></div>
+      <h3>Questions to ask while watching</h3>
+      <ul id="questions"></ul>
+    </section>
+    <section class="card panel">
+      <h2>Numbers in this animation</h2>
+      <div class="facts" id="inputs"></div>
+      <h3>States</h3>
+      <div style="overflow-x:auto"><table id="states"></table></div>
+      <h3>Results</h3>
+      <div class="facts" id="results"></div>
+    </section>
+  </div>
+
+  <details class="card">
+    <summary>Change the numbers and regenerate an animation</summary>
+    <div class="panel">
+      <p>Each animation is produced by one Python script in the <code>scripts</code> folder. The inputs are plain variables at the top of the script (<span id="inputNames"></span>). Edit them, then run:</p>
+      <pre id="regenerate"></pre>
+      <p class="note">The first line regenerates only this cycle. <code>generate_all.py</code> rebuilds every GIF and, if <code>ffmpeg</code> is installed, the videos this page uses for pause, step and speed. Setup instructions are in <code>README.md</code>. Reload this page afterwards.</p>
+    </div>
+  </details>
+
+  <p class="note" style="margin-top:18px">Keyboard: <kbd>1</kbd>–<kbd>4</kbd> choose a cycle, <kbd>Space</kbd> play or pause, <kbd>←</kbd> <kbd>→</kbd> step one frame, <kbd>F</kbd> full screen.</p>
+</main>
+
+<script>
+const FRAMES_PER_SECOND = 15;
+const COLORS = { compression: "#2b6cb0", heatIn: "#dd6b20", expansion: "#7b3fa0", heatOut: "#1a8f8f", throttling: "#b83280" };
+
+const CYCLES = [
+  {
+    id: "otto", name: "Otto", tagline: "Spark-ignition engine",
+    title: "Ideal Otto cycle",
+    summary: "The air-standard model of a gasoline engine. A piston compresses the gas, a spark adds heat so quickly that the piston has not moved, the hot gas pushes the piston down, and heat is rejected at constant volume. The left panel shows the piston and cylinder; the P-v and T-s diagrams trace the same instant.",
+    frames: [30, 30, 30, 30],
+    processes: [
+      { label: "1 → 2", name: "Isentropic compression", color: COLORS.compression, detail: "Piston rises, work in. T and P climb, s is constant." },
+      { label: "2 → 3", name: "Constant-volume heat addition", color: COLORS.heatIn, detail: "Spark at top dead center. P and T jump, v is fixed." },
+      { label: "3 → 4", name: "Isentropic expansion", color: COLORS.expansion, detail: "Power stroke, work out. s is constant again." },
+      { label: "4 → 1", name: "Constant-volume heat rejection", color: COLORS.heatOut, detail: "Heat leaves at bottom dead center, back to state 1." },
+    ],
+    assumptions: ["Air is the working fluid and behaves as an ideal gas with constant specific heats (cold-air-standard).", "Combustion is replaced by heat addition from an outside source; exhaust and intake are replaced by heat rejection.", "Compression and expansion are reversible and adiabatic."],
+    relations: ["T<sub>2</sub> = T<sub>1</sub> r<sup>k−1</sup> &nbsp;&nbsp; T<sub>4</sub> = T<sub>3</sub> / r<sup>k−1</sup>", "q<sub>in</sub> = c<sub>v</sub> (T<sub>3</sub> − T<sub>2</sub>) &nbsp;&nbsp; q<sub>out</sub> = c<sub>v</sub> (T<sub>4</sub> − T<sub>1</sub>)", "η<sub>th</sub> = 1 − 1 / r<sup>k−1</sup>"],
+    questions: ["On the P-v diagram, which area is the net work? Which area on the T-s diagram is the same quantity?", "The efficiency formula has no q<sub>in</sub> in it. What changes on the diagrams if q<sub>in</sub> doubles?", "Why is the 2 → 3 line vertical on P-v but curved on T-s?", "What limits how large the compression ratio can be in a real gasoline engine?"],
+    inputs: [["Compression ratio r", "8"], ["k", "1.4"], ["State 1", "300 K, 100 kPa"], ["q in", "800 kJ/kg"]],
+    stateHeader: ["State", "T (K)", "P (kPa)", "v (m³/kg)"],
+    states: [["1", "300", "100", "0.861"], ["2", "689", "1838", "0.108"], ["3", "1803", "4809", "0.108"], ["4", "785", "262", "0.861"]],
+    results: [["Thermal efficiency", "56.5 %"], ["Peak temperature", "1803 K"], ["Peak pressure", "4809 kPa"]],
+    inputNames: "compression ratio, heat added, intake state",
+  },
+  {
+    id: "diesel", name: "Diesel", tagline: "Compression-ignition engine",
+    title: "Ideal Diesel cycle",
+    summary: "The air-standard model of a compression-ignition engine. There is no spark: air is compressed until it is hot enough to ignite fuel, and fuel is injected while the piston is already moving down, so heat is added at constant pressure. Compare the 2 → 3 leg with the Otto cycle.",
+    frames: [30, 30, 30, 30],
+    processes: [
+      { label: "1 → 2", name: "Isentropic compression", color: COLORS.compression, detail: "Air only. A high compression ratio makes it very hot." },
+      { label: "2 → 3", name: "Constant-pressure heat addition", color: COLORS.heatIn, detail: "Fuel is injected and burns as the piston moves down." },
+      { label: "3 → 4", name: "Isentropic expansion", color: COLORS.expansion, detail: "Rest of the power stroke, work out." },
+      { label: "4 → 1", name: "Constant-volume heat rejection", color: COLORS.heatOut, detail: "Heat leaves at bottom dead center." },
+    ],
+    assumptions: ["Air is an ideal gas with constant specific heats (cold-air-standard).", "Combustion is modeled as heat addition at constant pressure; its length is set by the cutoff ratio r<sub>c</sub> = v<sub>3</sub> / v<sub>2</sub>.", "Compression and expansion are reversible and adiabatic."],
+    relations: ["T<sub>2</sub> = T<sub>1</sub> r<sup>k−1</sup> &nbsp;&nbsp; T<sub>3</sub> = r<sub>c</sub> T<sub>2</sub>", "q<sub>in</sub> = c<sub>p</sub> (T<sub>3</sub> − T<sub>2</sub>) &nbsp;&nbsp; q<sub>out</sub> = c<sub>v</sub> (T<sub>4</sub> − T<sub>1</sub>)", "η<sub>th</sub> = 1 − (1 / r<sup>k−1</sup>) · (r<sub>c</sub><sup>k</sup> − 1) / (k (r<sub>c</sub> − 1))"],
+    questions: ["Heat addition uses c<sub>p</sub> here and c<sub>v</sub> in the Otto cycle. Why?", "The piston does work during 2 → 3. Where does that show up on the P-v diagram?", "At the same compression ratio, which cycle is more efficient, Otto or Diesel? Why do real Diesel engines still win?", "What happens to the efficiency as the cutoff ratio approaches 1?"],
+    inputs: [["Compression ratio r", "15"], ["Cutoff ratio r c", "2.5"], ["k", "1.4"], ["State 1", "300 K, 100 kPa"]],
+    stateHeader: ["State", "T (K)", "P (kPa)", "v (m³/kg)"],
+    states: [["1", "300", "100", "0.861"], ["2", "886", "4431", "0.0574"], ["3", "2216", "4431", "0.1435"], ["4", "1082", "361", "0.861"]],
+    results: [["Thermal efficiency", "58.0 %"], ["q in", "1336 kJ/kg"], ["Peak temperature", "2216 K"]],
+    inputNames: "compression ratio, cutoff ratio, intake state",
+  },
+  {
+    id: "rankine", name: "Rankine", tagline: "Steam power plant",
+    title: "Simple ideal Rankine cycle",
+    summary: "The basic steam power cycle. Water is pumped to boiler pressure, boiled and superheated, expanded through a turbine, and condensed back to liquid. The blue dot shows where the water is in the plant; an arrow shows the energy transfer at each component, and the diagrams include the saturation dome.",
+    frames: [30, 30, 24, 42],
+    processes: [
+      { label: "1 → 2", name: "Turbine", color: COLORS.expansion, detail: "Isentropic expansion, work out. Ends as a wet mixture." },
+      { label: "2 → 3", name: "Condenser", color: COLORS.heatOut, detail: "Constant-pressure heat rejection to saturated liquid." },
+      { label: "3 → 4", name: "Pump", color: COLORS.compression, detail: "Isentropic compression of liquid. Very little work in." },
+      { label: "4 → 1", name: "Boiler", color: COLORS.heatIn, detail: "Constant-pressure heating, boiling and superheating." },
+    ],
+    assumptions: ["Water properties from the IAPWS-IF97 steam formulation.", "Turbine and pump are isentropic; boiler and condenser have no pressure drop.", "Saturated liquid leaves the condenser.", "On the T-s diagram the pump rise 3 → 4 is stretched so it can be seen (the true rise is about 0.2 K). Everything else is at true values, and the P-v diagram uses log axes."],
+    relations: ["w<sub>turbine</sub> = h<sub>1</sub> − h<sub>2</sub> &nbsp;&nbsp; w<sub>pump</sub> = h<sub>4</sub> − h<sub>3</sub> ≈ v<sub>3</sub> (P<sub>4</sub> − P<sub>3</sub>)", "q<sub>in</sub> = h<sub>1</sub> − h<sub>4</sub> &nbsp;&nbsp; q<sub>out</sub> = h<sub>2</sub> − h<sub>3</sub>", "η<sub>th</sub> = (w<sub>turbine</sub> − w<sub>pump</sub>) / q<sub>in</sub>"],
+    questions: ["The pump work is tiny compared with the turbine work. Why is compressing a liquid so cheap?", "Inside the dome the boiler line is flat on the T-s diagram. What is the heat doing if the temperature is not rising?", "The turbine exit quality is 0.886. Why do designers care about that number?", "What would raising the boiler pressure or lowering the condenser pressure do to the enclosed area on the T-s diagram?"],
+    inputs: [["Boiler pressure", "3 MPa"], ["Turbine inlet", "350 °C"], ["Condenser pressure", "75 kPa"]],
+    stateHeader: ["State", "P (kPa)", "T (°C)", "h (kJ/kg)", "s (kJ/kg·K)", "Phase"],
+    states: [["1", "3000", "350.0", "3116.1", "6.7449", "superheated vapor"], ["2", "75", "91.8", "2403.0", "6.7449", "wet, x = 0.886"], ["3", "75", "91.8", "384.4", "1.2130", "saturated liquid"], ["4", "3000", "91.9", "387.4", "1.2130", "compressed liquid"]],
+    results: [["Thermal efficiency", "26.0 %"], ["Turbine work", "713.0 kJ/kg"], ["Pump work", "3.0 kJ/kg"], ["q in", "2728.7 kJ/kg"], ["q out", "2018.7 kJ/kg"]],
+    inputNames: "boiler pressure, condenser pressure, turbine inlet temperature",
+  },
+  {
+    id: "refrigeration", name: "Refrigeration", tagline: "Vapor-compression cycle",
+    title: "Ideal vapor-compression refrigeration cycle",
+    summary: "The cycle inside a refrigerator, air conditioner or heat pump, here with R-134a. A compressor raises the pressure of the vapor, the condenser rejects heat to the warm surroundings, an expansion valve drops the pressure, and the cold mixture absorbs heat in the evaporator. The second diagram is P-h, the standard chart for refrigeration.",
+    frames: [30, 36, 24, 36],
+    processes: [
+      { label: "1 → 2", name: "Compressor", color: COLORS.compression, detail: "Isentropic compression of vapor, work in." },
+      { label: "2 → 3", name: "Condenser", color: COLORS.heatOut, detail: "Constant-pressure heat rejection to saturated liquid." },
+      { label: "3 → 4", name: "Expansion valve", color: COLORS.throttling, detail: "Throttling: no heat, no work, h is constant." },
+      { label: "4 → 1", name: "Evaporator", color: COLORS.heatIn, detail: "Constant-pressure heat absorption. This is the cooling." },
+    ],
+    assumptions: ["R-134a properties from CoolProp, on the ASHRAE reference state used by most textbook tables.", "Saturated vapor enters an isentropic compressor; saturated liquid leaves the condenser.", "No pressure drop in the condenser or evaporator.", "Throttling is irreversible, so 3 → 4 is drawn dashed. Nothing on these diagrams is stretched."],
+    relations: ["w<sub>in</sub> = h<sub>2</sub> − h<sub>1</sub> &nbsp;&nbsp; h<sub>4</sub> = h<sub>3</sub>", "q<sub>L</sub> = h<sub>1</sub> − h<sub>4</sub> &nbsp;&nbsp; q<sub>H</sub> = h<sub>2</sub> − h<sub>3</sub>", "COP<sub>R</sub> = q<sub>L</sub> / w<sub>in</sub> &nbsp;&nbsp; COP<sub>HP</sub> = q<sub>H</sub> / w<sub>in</sub>"],
+    questions: ["Why is the throttling line vertical on the P-h diagram but slanted on the T-s diagram?", "Entropy increases across the valve even though no heat is transferred. Where does it come from?", "Why use a valve instead of a turbine to drop the pressure?", "The COP is greater than 1. Does that violate the first law?"],
+    inputs: [["Refrigerant", "R-134a"], ["Evaporator pressure", "140 kPa"], ["Condenser pressure", "800 kPa"]],
+    stateHeader: ["State", "P (kPa)", "T (°C)", "h (kJ/kg)", "s (kJ/kg·K)", "Phase"],
+    states: [["1", "140", "−18.8", "239.2", "0.9446", "saturated vapor"], ["2", "800", "39.0", "275.4", "0.9446", "superheated vapor"], ["3", "800", "31.3", "95.5", "0.3541", "saturated liquid"], ["4", "140", "−18.8", "95.5", "0.3798", "wet, x = 0.323"]],
+    results: [["COP (cooling)", "3.97"], ["Compressor work", "36.2 kJ/kg"], ["q in (cooling)", "143.7 kJ/kg"], ["q out", "179.9 kJ/kg"]],
+    inputNames: "refrigerant, evaporator pressure, condenser pressure",
+  },
+];
+
+const byId = (id) => document.getElementById(id);
+const video = byId("video"), gif = byId("gif"), stage = byId("stage");
+let current = CYCLES[0];
+let usingVideo = true;
+
+function processStartTimes(cycle) {
+  let frame = 0;
+  return cycle.frames.map((count) => { const start = frame / FRAMES_PER_SECOND; frame += count; return start; });
+}
+
+function fillList(element, items) { element.innerHTML = items.map((item) => `<li>${item}</li>`).join(""); }
+function fillFacts(element, pairs) { element.innerHTML = pairs.map(([label, value]) => `<div class="fact"><small>${label}</small><b>${value}</b></div>`).join(""); }
+
+function showGifFallback() {
+  usingVideo = false;
+  video.hidden = true; gif.hidden = false;
+  gif.src = `animations/${current.id}_cycle.gif`;
+  gif.alt = `${current.title} animation`;
+  byId("fallbackNote").hidden = false;
+  for (const id of ["playPause", "stepBack", "stepForward"]) byId(id).disabled = true;
+  document.querySelectorAll("#speeds button").forEach((button) => button.disabled = true);
+}
+
+function selectCycle(cycleId) {
+  current = CYCLES.find((cycle) => cycle.id === cycleId) || CYCLES[0];
+  document.querySelectorAll(".tab").forEach((tab) => tab.setAttribute("aria-selected", tab.dataset.id === current.id));
+
+  usingVideo = true;
+  video.hidden = false; gif.hidden = true; byId("fallbackNote").hidden = true;
+  for (const id of ["playPause", "stepBack", "stepForward"]) byId(id).disabled = false;
+  document.querySelectorAll("#speeds button").forEach((button) => button.disabled = false);
+  const speed = video.playbackRate || 1;
+  video.src = `animations/${current.id}_cycle.mp4`;
+  video.playbackRate = speed;
+  video.play().catch(() => {});
+  byId("playPause").textContent = "Pause";
+
+  const starts = processStartTimes(current);
+  byId("steps").innerHTML = current.processes.map((process, index) =>
+    `<button class="step" style="--step-color:${process.color}" data-start="${starts[index]}" data-index="${index}">
+       <b>${process.label} &nbsp;${process.name}</b><small>${process.detail}</small></button>`).join("");
+
+  byId("title").textContent = current.title;
+  byId("summary").textContent = current.summary;
+  fillList(byId("assumptions"), current.assumptions);
+  byId("relations").innerHTML = current.relations.map((relation) => `<div class="eq">${relation}</div>`).join("");
+  fillList(byId("questions"), current.questions);
+  fillFacts(byId("inputs"), current.inputs);
+  fillFacts(byId("results"), current.results);
+  const lastIsText = current.stateHeader[current.stateHeader.length - 1] === "Phase";
+  const cellClass = (index, row) => (lastIsText && index === row.length - 1 ? ' class="text"' : "");
+  byId("states").innerHTML =
+    `<tr>${current.stateHeader.map((cell, index, row) => `<th${cellClass(index, row)}>${cell}</th>`).join("")}</tr>` +
+    current.states.map((row) => `<tr>${row.map((cell, index) => `<td${cellClass(index, row)}>${index === 0 ? `<b>${cell}</b>` : cell}</td>`).join("")}</tr>`).join("");
+  byId("downloadGif").href = `animations/${current.id}_cycle.gif`;
+  byId("inputNames").textContent = current.inputNames;
+  byId("regenerate").textContent =
+    `cd animations && python ../scripts/${current.id}_cycle_animation.py\n` +
+    `python scripts/generate_all.py        # from the repository folder: rebuild everything`;
+  if (location.hash !== `#${current.id}`) history.replaceState(null, "", `#${current.id}`);
+}
+
+function highlightActiveProcess() {
+  if (!usingVideo) return;
+  const starts = processStartTimes(current);
+  let activeIndex = 0;
+  starts.forEach((start, index) => { if (video.currentTime + 1e-3 >= start) activeIndex = index; });
+  document.querySelectorAll(".step").forEach((step) => step.classList.toggle("active", Number(step.dataset.index) === activeIndex));
+}
+
+function stepFrames(count) {
+  if (!usingVideo || !video.duration) return;
+  video.pause(); byId("playPause").textContent = "Play";
+  const frameTime = 1 / FRAMES_PER_SECOND;
+  let target = (Math.round(video.currentTime / frameTime) + count) * frameTime + frameTime / 2;
+  if (target < 0) target += video.duration;
+  if (target >= video.duration) target -= video.duration;
+  video.currentTime = target;
+}
+
+function togglePlay() {
+  if (!usingVideo) return;
+  if (video.paused) { video.play(); byId("playPause").textContent = "Pause"; }
+  else { video.pause(); byId("playPause").textContent = "Play"; }
+}
+
+function toggleFullScreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (stage.requestFullscreen) stage.requestFullscreen();
+  else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+}
+
+byId("tabs").innerHTML = CYCLES.map((cycle, index) =>
+  `<button class="tab" role="tab" data-id="${cycle.id}"><kbd>${index + 1}</kbd><strong>${cycle.name}</strong><span>${cycle.tagline}</span></button>`).join("");
+byId("tabs").addEventListener("click", (event) => { const tab = event.target.closest(".tab"); if (tab) selectCycle(tab.dataset.id); });
+byId("steps").addEventListener("click", (event) => {
+  const step = event.target.closest(".step");
+  if (!step || !usingVideo) return;
+  video.currentTime = Number(step.dataset.start) + 0.5 / FRAMES_PER_SECOND;
+  highlightActiveProcess();
+});
+byId("playPause").addEventListener("click", togglePlay);
+byId("stepBack").addEventListener("click", () => stepFrames(-1));
+byId("stepForward").addEventListener("click", () => stepFrames(1));
+byId("present").addEventListener("click", toggleFullScreen);
+byId("speeds").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-speed]");
+  if (!button) return;
+  video.playbackRate = Number(button.dataset.speed);
+  document.querySelectorAll("#speeds button").forEach((other) => other.setAttribute("aria-pressed", other === button));
+});
+video.addEventListener("timeupdate", highlightActiveProcess);
+video.addEventListener("seeked", highlightActiveProcess);
+video.addEventListener("error", showGifFallback);
+video.addEventListener("click", togglePlay);
+document.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key >= "1" && event.key <= String(CYCLES.length)) selectCycle(CYCLES[Number(event.key) - 1].id);
+  else if (event.key === " ") { event.preventDefault(); togglePlay(); }
+  else if (event.key === "ArrowLeft") stepFrames(-1);
+  else if (event.key === "ArrowRight") stepFrames(1);
+  else if (event.key.toLowerCase() === "f") toggleFullScreen();
+});
+window.addEventListener("hashchange", () => selectCycle(location.hash.slice(1)));
+selectCycle(location.hash.slice(1));
+</script>
+</body>
+</html>
