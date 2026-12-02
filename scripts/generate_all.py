@@ -33,9 +33,18 @@ def main():
                 [ffmpeg_path, "-y", "-loglevel", "error", "-i", str(gif_path),
                  "-vf", f"setpts=N/({frames_per_second}*TB),scale=trunc(iw/2)*2:trunc(ih/2)*2",
                  "-r", str(frames_per_second), "-pix_fmt", "yuv420p",
-                 "-movflags", "+faststart", "-crf", "18", str(video_path)],
+                 "-movflags", "+faststart", "-crf", "18", "-g", str(frames_per_second), str(video_path)],
                 check=True)
             print(f"  wrote {video_path.name}")
+            # WebM copy for browsers that cannot play H.264 (skipped quietly if this ffmpeg lacks the VP9 encoder)
+            webm_path = animations_folder / f"{cycle_name}_cycle.webm"
+            webm_result = subprocess.run(
+                [ffmpeg_path, "-y", "-loglevel", "error", "-i", str(gif_path),
+                 "-vf", f"setpts=N/({frames_per_second}*TB),scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                 "-r", str(frames_per_second), "-pix_fmt", "yuv420p", "-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0",
+                 "-g", str(frames_per_second), str(webm_path)])
+            if webm_result.returncode == 0:
+                print(f"  wrote {webm_path.name}")
     if not ffmpeg_path:
         print("ffmpeg was not found, so the MP4 videos were not rebuilt. index.html will still show the GIFs.")
 

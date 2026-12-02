@@ -77,7 +77,7 @@ plt.rcParams.update({
     "xtick.direction": "out", "ytick.direction": "out",
 })
 fig = plt.figure(figsize=(13.33, 7.5), dpi=100)
-grid = fig.add_gridspec(1, 3, width_ratios=[0.5, 1, 1], left=0.03, right=0.975,
+grid = fig.add_gridspec(1, 3, width_ratios=[0.8, 1, 1], left=0.03, right=0.975,
                         top=0.79, bottom=0.2, wspace=0.42)
 piston_axes = fig.add_subplot(grid[0])
 pv_axes = fig.add_subplot(grid[1])
@@ -92,7 +92,7 @@ fig.text(0.5, 0.035,
 # piston and cylinder
 cylinder_left, cylinder_right, cylinder_top = 0.2, 0.8, 1.2
 piston_thickness = 0.09
-piston_axes.set_xlim(0, 1)
+piston_axes.set_xlim(0, 1.5)
 piston_axes.set_ylim(-0.42, 1.3)
 piston_axes.axis("off")
 piston_axes.plot([cylinder_left, cylinder_left, cylinder_right, cylinder_right],
@@ -116,6 +116,22 @@ fuel_label = piston_axes.text(0.5, cylinder_top + 0.10, "fuel injection", ha="ce
                               color=fuel_color, fontsize=18, visible=False)
 state_readout = piston_axes.text(0.5, -0.1, "", ha="center", va="top", fontsize=20,
                                  linespacing=1.4)
+
+# energy transfer shown beside the cylinder during each process: (arrow tail, arrow head, label position, label, alignment)
+heat_arrow_height = cylinder_top - 0.07
+energy_markers = [
+    ((1.02, 0.02), (1.02, 0.32), (1.09, 0.17), "w in", ("left", "center")),                                  # compression: the piston is pushed up
+    ((1.34, heat_arrow_height), (0.87, heat_arrow_height), (1.10, heat_arrow_height - 0.07), "q in", ("center", "top")),
+    ((1.02, 0.32), (1.02, 0.02), (1.09, 0.17), "w out", ("left", "center")),                                 # expansion: the gas pushes the piston down
+    ((0.87, heat_arrow_height), (1.34, heat_arrow_height), (1.10, heat_arrow_height - 0.07), "q out", ("center", "top")),
+]
+energy_artists = []
+for (arrow_tail, arrow_head, label_position, energy_label, (horizontal, vertical)), color in zip(energy_markers, process_colors):
+    energy_artists.append([
+        piston_axes.annotate("", xy=arrow_head, xytext=arrow_tail, annotation_clip=False,
+                             arrowprops=dict(arrowstyle="-|>", linewidth=5, color=color, mutation_scale=30)),
+        piston_axes.text(*label_position, energy_label, ha=horizontal, va=vertical, color=color, fontsize=20, fontweight="bold"),
+    ])
 gas_colormap = plt.cm.YlOrRd
 gas_color_scale = plt.Normalize(intake_temperature - 250, temperature_3)
 
@@ -124,7 +140,8 @@ def prepare_diagram(axes, x_values, y_values, x_label, y_label, label_offsets):
     axes.plot(x_values, y_values, color="#c9c9c9", linewidth=2, zorder=1)
     trace_lines = [axes.plot([], [], color=color, linewidth=4.5, zorder=2,
                              solid_capstyle="round")[0] for color in process_colors]
-    moving_dot, = axes.plot([], [], marker="o", markersize=15, color="#111111", zorder=4)
+    moving_dot, = axes.plot([], [], marker="o", markersize=16, color="#1565d8", markeredgecolor="white",
+                            markeredgewidth=2.5, linestyle="none", zorder=5)
     for state_number, offset in enumerate(label_offsets):
         corner_index = state_number * points_per_process
         axes.plot(x_values[corner_index], y_values[corner_index], marker="o", markersize=8,
@@ -144,6 +161,19 @@ pv_axes.set_xticks([0, 0.2, 0.4, 0.6, 0.8])
 pv_axes.set_ylim(0, pressure.max() * 1.2)
 pv_axes.set_title("P-v diagram", loc="left", pad=14)
 
+# zoom on the short constant-pressure leg 2 -> 3, which is hard to see at full scale
+zoom_axes = pv_axes.inset_axes([0.42, 0.40, 0.55, 0.46])
+zoom_traces, zoom_dot = prepare_diagram(zoom_axes, volume, pressure, "", "", [(0, 0), (0, -22), (0, -22), (0, 0)])
+zoom_axes.set_xlim(0, volume_3 * 1.5)
+zoom_axes.set_ylim(peak_pressure * 0.55, peak_pressure * 1.12)
+zoom_axes.set_xticks([])
+zoom_axes.set_yticks([])
+for spine in zoom_axes.spines.values():
+    spine.set_visible(True)
+    spine.set_color("#555555")
+zoom_axes.set_title("zoom on 2 → 3", fontsize=18, loc="center", pad=6, color="#555555")
+pv_axes.indicate_inset_zoom(zoom_axes, edgecolor="#555555", alpha=0.8)
+
 ts_traces, ts_dot = prepare_diagram(
     ts_axes, entropy, temperature, "Entropy s − s₁ (kJ/kg·K)", "Temperature T (K)",
     [(-24, 0), (-24, 0), (24, 0), (24, 0)])
@@ -157,6 +187,9 @@ def draw_frame(frame_number):
     process_index = min(point_index // points_per_process, 3)
     process_title.set_text(process_names[process_index])
     process_title.set_color(process_colors[process_index])
+    for marker_index, artists_for_process in enumerate(energy_artists):
+        for energy_artist in artists_for_process:
+            energy_artist.set_visible(marker_index == process_index)
 
     gas_height = volume[point_index] / volume_bdc
     piston_top = cylinder_top - gas_height
@@ -173,7 +206,8 @@ def draw_frame(frame_number):
     state_readout.set_text(f"T = {temperature[point_index]:.0f} K\nP = {pressure[point_index]:.0f} kPa")
 
     for trace_lines, moving_dot, x_values, y_values in (
-            (pv_traces, pv_dot, volume, pressure), (ts_traces, ts_dot, entropy, temperature)):
+            (pv_traces, pv_dot, volume, pressure), (zoom_traces, zoom_dot, volume, pressure),
+            (ts_traces, ts_dot, entropy, temperature)):
         for trace_process, trace_line in enumerate(trace_lines):
             start_index = trace_process * points_per_process
             end_index = min(point_index, start_index + points_per_process)
@@ -188,7 +222,7 @@ def draw_frame(frame_number):
 # 2. Corner states from T1, P1 and the peak pressure and temperature (state 3); the compression and cutoff ratios follow from them. Isentropic relations for 1-2 and 3-4, constant pressure for 2-3 (q_in = cp*dT), constant volume for 4-1 (q_out = cv*dT).
 # 3. Entropy is plotted relative to state 1: s - s1 = cv ln(T/T1) + R ln(v/v1).
 # 4. The piston position is the specific volume at that instant; strokes are eased in time, heat addition is linear in volume and heat rejection linear in temperature.
-# 5. Gas colour follows temperature (pale yellow cold, dark red hot); the dots on both diagrams and the piston show the same instant.
+# 5. Gas colour follows temperature (pale yellow cold, dark red hot); the blue dots on both diagrams and the piston show the same instant, and an arrow beside the cylinder names the energy transfer of the current process.
 total_frames = 4 * frames_per_process
 animation = FuncAnimation(fig, draw_frame, frames=total_frames, interval=1000 / frames_per_second)
 animation.save(output_path, writer=PillowWriter(fps=frames_per_second))
