@@ -14,8 +14,10 @@ from CoolProp.CoolProp import PropsSI, set_reference_state
 
 # ---------------- cycle inputs (edit these) ----------------
 refrigerant = "R134a"
-evaporator_pressure_kpa = 140.0
-condenser_pressure_kpa = 800.0
+evaporator_pressure_kpa = 120.0
+condenser_pressure_kpa = 700.0
+compressor_isentropic_efficiency = 0.85   # 1.0 gives the ideal cycle
+cooling_load_kw = 100.0                   # used only for the mass flow rate and compressor power printed at the end
 frames_by_process = [30, 36, 24, 36]  # compressor, condenser, expansion valve, evaporator
 frames_per_second = 15
 points_per_frame = 4
@@ -55,7 +57,13 @@ class RefrigerantState:
 
 # ---------------- the four corner states ----------------
 state_1 = RefrigerantState(evaporator_pressure_kpa, quality=1)                  # saturated vapor entering the compressor
-state_2 = RefrigerantState(condenser_pressure_kpa, entropy=state_1.entropy)    # isentropic compressor
+def compressor_state(pressure_kpa):
+    """State part-way through the adiabatic compressor: the isentropic enthalpy rise divided by the efficiency."""
+    isentropic_state = RefrigerantState(pressure_kpa, entropy=state_1.entropy)
+    return RefrigerantState(pressure_kpa, enthalpy=state_1.enthalpy
+                            + (isentropic_state.enthalpy - state_1.enthalpy) / compressor_isentropic_efficiency)
+state_2s = RefrigerantState(condenser_pressure_kpa, entropy=state_1.entropy)   # isentropic compressor exit
+state_2 = compressor_state(condenser_pressure_kpa)                             # actual compressor exit
 state_3 = RefrigerantState(condenser_pressure_kpa, quality=0)                  # saturated liquid leaving the condenser
 state_4 = RefrigerantState(evaporator_pressure_kpa, enthalpy=state_3.enthalpy) # throttling: enthalpy unchanged
 corner_states = [state_1, state_2, state_3, state_4]
@@ -73,7 +81,7 @@ def interior_fractions(point_count):
 
 pressure_ratio = condenser_pressure_kpa / evaporator_pressure_kpa
 path_states = [state_1]
-path_states += [RefrigerantState(evaporator_pressure_kpa * pressure_ratio ** fraction, entropy=state_1.entropy)
+path_states += [compressor_state(evaporator_pressure_kpa * pressure_ratio ** fraction)
                 for fraction in interior_fractions(points_by_process[0])]
 path_states += [state_2]
 path_states += [RefrigerantState(condenser_pressure_kpa, enthalpy=state_2.enthalpy - fraction * heat_rejected)
@@ -103,7 +111,8 @@ dome_pressure_kpa = np.concatenate([saturation_property("P", 0), saturation_prop
 dome_temperature = np.concatenate([dome_temperatures_c, dome_temperatures_c[::-1]])
 
 process_names = [
-    "1 → 2   Compressor: isentropic compression (w in)",
+    ("1 → 2   Compressor: isentropic compression (w in)" if compressor_isentropic_efficiency >= 1 else
+     f"1 → 2   Compressor: adiabatic, {100 * compressor_isentropic_efficiency:.0f} % isentropic efficiency (w in)"),
     "2 → 3   Condenser: constant-pressure heat rejection (q out)",
     "3 → 4   Expansion valve: throttling, h constant",
     "4 → 1   Evaporator: constant-pressure heat absorption (q in)",
@@ -236,6 +245,18 @@ ph_axes.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value / 1000
 ph_axes.minorticks_off()
 ph_axes.set_title("P-h diagram", loc="left", pad=12)
 
+# when the compressor is not ideal, show the isentropic path to state 2s as a thin dashed line
+if compressor_isentropic_efficiency < 1:
+    isentropic_path = [RefrigerantState(pressure, entropy=state_1.entropy)
+                       for pressure in evaporator_pressure_kpa * pressure_ratio ** np.linspace(0, 1, 30)]
+    for axes, x_values, y_values, label_offset in (
+            (ts_axes, [state.entropy for state in isentropic_path], [state.temperature_c for state in isentropic_path], (-22, 12)),
+            (ph_axes, [state.enthalpy for state in isentropic_path], [state.pressure_kpa for state in isentropic_path], (-20, 14))):
+        axes.plot(x_values, y_values, color="#555555", linewidth=1.5, linestyle=(0, (4, 3)), zorder=2)
+        axes.plot(x_values[-1], y_values[-1], marker="o", markersize=7, markerfacecolor="white", markeredgecolor="#222222", zorder=4)
+        axes.annotate("2s", (x_values[-1], y_values[-1]), xytext=label_offset, textcoords="offset points",
+                      fontsize=18, ha="center", va="center")
+
 # state table (true property values), live readout at the dot, cycle summary
 table_columns = [("State", 0.045), ("P (kPa)", 0.12), ("T (°C)", 0.20), ("v (m³/kg)", 0.295),
                  ("h (kJ/kg)", 0.395), ("s (kJ/kg·K)", 0.50)]
@@ -253,8 +274,9 @@ for state_number, (state, row_height) in enumerate(zip(corner_states, table_row_
 fig.text(0.79, table_row_heights[0], "At the dot", ha="left", va="center", color="#1565d8", fontweight="bold")
 live_readout_lines = [fig.text(0.79, row_height, "", ha="left", va="center") for row_height in table_row_heights[1:]]
 fig.text(0.045, 0.03,
-         f"{refrigerant[0]}-{refrigerant[1:]}          w in = {compressor_work:.1f} kJ/kg          q in = {heat_absorbed:.1f} kJ/kg          "
-         f"COP = q in / w in = {coefficient_of_performance:.2f}",
+         f"{refrigerant[0]}-{refrigerant[1:]}       compressor efficiency = {100 * compressor_isentropic_efficiency:.0f} %       "
+         f"w in = {compressor_work:.1f} kJ/kg       q in = {heat_absorbed:.1f} kJ/kg       "
+         f"COP = {coefficient_of_performance:.2f}",
          ha="left", va="center")
 
 frame_offsets = np.concatenate([[0], np.cumsum(frames_by_process)])
@@ -294,7 +316,7 @@ def draw_frame(frame_number):
 
 # Methods: refrigeration_cycle.gif
 # 1. Ideal vapor-compression refrigeration cycle for R-134a with CoolProp properties on the ASHRAE reference state; states numbered 1 compressor inlet, 2 compressor exit, 3 condenser exit, 4 evaporator inlet.
-# 2. Saturated vapor enters an isentropic compressor, the condenser and evaporator are constant pressure, saturated liquid leaves the condenser, and the expansion valve keeps enthalpy constant.
+# 2. Saturated vapor enters an adiabatic compressor with the given isentropic efficiency (the thin dashed line to 2s is the isentropic path), the condenser and evaporator are constant pressure, saturated liquid leaves the condenser, and the expansion valve keeps enthalpy constant.
 # 3. Inputs are the evaporator and condenser pressures; the state table, energy arrows, live readout and COP line show the computed property values.
 # 4. The saturation dome and the cycle are plotted at their computed values on both diagrams, with a log pressure axis on the P-h diagram; nothing is stretched.
 # 5. The throttling leg is dashed because it is irreversible; the points along it are constant-enthalpy states at intermediate pressures, drawn only to connect 3 and 4.
@@ -304,5 +326,8 @@ animation.save(output_path, writer=PillowWriter(fps=frames_per_second))
 for state_number, state in enumerate(corner_states, start=1):
     print(f"state {state_number}: P={state.pressure_kpa:.0f} kPa  T={state.temperature_c:.2f} C  v={state.specific_volume:.6f}  "
           f"h={state.enthalpy:.2f}  s={state.entropy:.5f}  {state.describe_phase(4)}")
-print(f"w_in={compressor_work:.2f}  q_out={heat_rejected:.2f}  q_in={heat_absorbed:.2f}  COP={coefficient_of_performance:.3f}  "
-      f"energy balance residual={compressor_work + heat_absorbed - heat_rejected:.2e}")
+refrigerant_mass_flow = cooling_load_kw / heat_absorbed
+print(f"state 2s: T={state_2s.temperature_c:.2f} C  h={state_2s.enthalpy:.2f}  s={state_2s.entropy:.5f}")
+print(f"w_in={compressor_work:.2f}  q_out={heat_rejected:.2f}  q_in={heat_absorbed:.2f}  COP={coefficient_of_performance:.3f}")
+print(f"for {cooling_load_kw:g} kW of cooling: refrigerant flow={refrigerant_mass_flow:.3f} kg/s  compressor power={refrigerant_mass_flow * compressor_work:.1f} kW  "
+      f"heat rejected={refrigerant_mass_flow * heat_rejected:.1f} kW")

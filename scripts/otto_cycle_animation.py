@@ -1,6 +1,6 @@
-"""Animated ideal (cold-air-standard) Otto cycle: piston, P-v diagram and T-s diagram in sync.
+"""Animated air-standard Otto cycle (specific heats vary with temperature): piston, P-v diagram and T-s diagram in sync.
 Run:  python otto_cycle_animation.py   ->  writes otto_cycle.gif next to where you run it.
-Needs numpy, matplotlib and pillow."""
+Needs numpy, matplotlib, pillow and CoolProp (pip install coolprop) for the air properties."""
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -9,25 +9,64 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Rectangle
 
 # ---------------- cycle inputs (edit these) ----------------
-compression_ratio = 8.0
-specific_heat_ratio = 1.4            # k for air
+compression_ratio = 10.0
+intake_temperature = 290.0           # K, state 1
+intake_pressure = 80.0               # kPa, state 1
+heat_added = 1100.0                  # kJ/kg, q_in during 2 -> 3
 gas_constant = 0.287                 # kJ/kg.K
-cv = 0.718                           # kJ/kg.K
-intake_temperature = 300.0           # K, state 1
-intake_pressure = 100.0              # kPa, state 1
-heat_added = 800.0                   # kJ/kg, q_in during 2 -> 3
+# engine geometry: used only for the per-cylinder work, mean effective pressure and power printed at the end
+bore_cm = 7.6
+stroke_cm = 9.8
+cylinder_count = 4
+engine_speed_rpm = 2400.0
 frames_per_process = 30
 frames_per_second = 15
 output_path = "otto_cycle.gif"
 
+# ---------------- air as an ideal gas whose specific heats vary with temperature ----------------
+# u(T) and s°(T) are tabulated from CoolProp at a very low pressure, where air behaves as an ideal gas.
+# This plays the role of the ideal-gas air table in a textbook (u and s° against T).
+from CoolProp.CoolProp import PropsSI
+table_temperature = np.linspace(200.0, 1995.0, 3591)                                             # K
+table_internal_energy = PropsSI("U", "T", table_temperature, "P", 1000.0, "Air") / 1000          # kJ/kg
+table_standard_entropy = PropsSI("S", "T", table_temperature, "P", 1000.0, "Air") / 1000         # kJ/kg.K, up to a constant
+# along an isentropic path of an ideal gas, s°(T) - R ln(T) + R ln(v) stays constant
+table_isentropic_function = table_standard_entropy - gas_constant * np.log(table_temperature)
+
+def internal_energy_at(temperature):
+    return np.interp(temperature, table_temperature, table_internal_energy)
+
+def standard_entropy_at(temperature):
+    return np.interp(temperature, table_temperature, table_standard_entropy)
+
+def temperature_at_internal_energy(internal_energy):
+    if np.max(internal_energy) > table_internal_energy[-1]:
+        raise SystemExit("The cycle gets hotter than the air property table (about 2000 K). Lower heat_added or compression_ratio.")
+    return np.interp(internal_energy, table_internal_energy, table_temperature)
+
+def temperature_after_isentropic(temperature_start, volume_start, volume_end):
+    isentropic_value = (np.interp(temperature_start, table_temperature, table_isentropic_function)
+                        + gas_constant * np.log(volume_start / volume_end))
+    return np.interp(isentropic_value, table_isentropic_function, table_temperature)
+
 # ---------------- the four corner states ----------------
 volume_bdc = gas_constant * intake_temperature / intake_pressure      # v1 = v4, m^3/kg
 volume_tdc = volume_bdc / compression_ratio                           # v2 = v3
-temperature_2 = intake_temperature * compression_ratio ** (specific_heat_ratio - 1)
-temperature_3 = temperature_2 + heat_added / cv
-temperature_4 = temperature_3 / compression_ratio ** (specific_heat_ratio - 1)
-heat_rejected = cv * (temperature_4 - intake_temperature)
-thermal_efficiency = 1 - heat_rejected / heat_added
+temperature_2 = float(temperature_after_isentropic(intake_temperature, volume_bdc, volume_tdc))
+internal_energy_1 = float(internal_energy_at(intake_temperature))
+internal_energy_2 = float(internal_energy_at(temperature_2))
+internal_energy_3 = internal_energy_2 + heat_added                    # constant volume: q_in = u3 - u2
+temperature_3 = float(temperature_at_internal_energy(internal_energy_3))
+temperature_4 = float(temperature_after_isentropic(temperature_3, volume_tdc, volume_bdc))
+internal_energy_4 = float(internal_energy_at(temperature_4))
+heat_rejected = internal_energy_4 - internal_energy_1
+net_work = heat_added - heat_rejected                                 # kJ/kg
+thermal_efficiency = net_work / heat_added
+mean_effective_pressure = net_work / (volume_bdc - volume_tdc)        # kPa
+displacement_volume = np.pi / 4 * bore_cm ** 2 * stroke_cm * 1e-6     # m^3 per cylinder
+air_mass_per_cylinder = intake_pressure * displacement_volume * compression_ratio / (compression_ratio - 1) / (gas_constant * intake_temperature)
+net_work_per_cylinder = air_mass_per_cylinder * net_work              # kJ per cycle
+engine_power_kw = net_work_per_cylinder * cylinder_count * engine_speed_rpm / 2 / 60   # four-stroke: 2 revolutions per cycle
 
 # ---------------- path through the cycle ----------------
 points_per_frame = 10
@@ -44,15 +83,16 @@ process_volumes = [
     np.full(points_per_process, volume_bdc),
 ]
 process_temperatures = [
-    intake_temperature * (volume_bdc / compression_volume) ** (specific_heat_ratio - 1),
-    temperature_2 + (temperature_3 - temperature_2) * linear_progress,
-    temperature_3 * (volume_tdc / expansion_volume) ** (specific_heat_ratio - 1),
-    temperature_4 + (intake_temperature - temperature_4) * linear_progress,
+    temperature_after_isentropic(intake_temperature, volume_bdc, compression_volume),
+    temperature_at_internal_energy(internal_energy_2 + heat_added * linear_progress),
+    temperature_after_isentropic(temperature_3, volume_tdc, expansion_volume),
+    temperature_at_internal_energy(internal_energy_4 - heat_rejected * linear_progress),
 ]
 volume = np.concatenate(process_volumes + [[volume_bdc]])              # close the loop at state 1
 temperature = np.concatenate(process_temperatures + [[intake_temperature]])
 pressure = gas_constant * temperature / volume
-entropy = cv * np.log(temperature / intake_temperature) + gas_constant * np.log(volume / volume_bdc)
+entropy = (standard_entropy_at(temperature) - standard_entropy_at(intake_temperature)
+           - gas_constant * np.log(pressure / intake_pressure))
 
 process_names = [
     "1 → 2   Isentropic compression (work in)",
@@ -78,7 +118,7 @@ ts_axes = fig.add_subplot(grid[2])
 
 process_title = fig.text(0.5, 0.945, "", ha="center", va="center", fontsize=26, fontweight="bold")
 fig.text(0.5, 0.035,
-         f"Ideal Otto cycle, air with constant specific heats:  r = {compression_ratio:g},  k = {specific_heat_ratio:g},  "
+         f"Air-standard Otto cycle, variable specific heats:  r = {compression_ratio:g},  "
          f"q in = {heat_added:g} kJ/kg,  thermal efficiency = {100 * thermal_efficiency:.1f} %",
          ha="center", va="center", fontsize=18, color="#444444")
 
@@ -131,8 +171,8 @@ def prepare_diagram(axes, x_values, y_values, x_label, y_label, label_offsets):
 pv_traces, pv_dot = prepare_diagram(
     pv_axes, volume, pressure, "Specific volume v (m³/kg)", "Pressure P (kPa)",
     [(24, 6), (-20, 0), (24, 0), (0, 26)])
-pv_axes.set_xlim(0, volume_bdc * 1.22)
-pv_axes.set_xticks([0.2, 0.4, 0.6, 0.8])
+pv_axes.set_xlim(-0.08 * volume_bdc, volume_bdc * 1.22)
+pv_axes.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
 pv_axes.set_ylim(0, pressure.max() * 1.1)
 pv_axes.set_title("P-v diagram", loc="left", pad=14)
 
@@ -175,14 +215,16 @@ def draw_frame(frame_number):
         moving_dot.set_data([x_values[point_index]], [y_values[point_index]])
 
 # Methods: otto_cycle.gif
-# 1. Ideal air-standard Otto cycle for 1 kg of air as an ideal gas with constant cv and k (cold-air-standard).
-# 2. Corner states from T1, P1, the compression ratio and q_in: isentropic relations for 1-2 and 3-4, q = cv*dT at constant volume for 2-3 and 4-1.
-# 3. Entropy is plotted relative to state 1: s - s1 = cv ln(T/T1) + R ln(v/v1).
-# 4. The piston position is the specific volume at that instant; strokes are eased in time, heat transfer is linear in temperature.
+# 1. Air-standard Otto cycle for 1 kg of air as an ideal gas whose specific heats vary with temperature (u and s° tabulated against T).
+# 2. Corner states from T1, P1, the compression ratio and q_in: constant entropy for 1-2 and 3-4, q = change in u at constant volume for 2-3 and 4-1.
+# 3. Entropy is plotted relative to state 1: s - s1 = s°(T) - s°(T1) - R ln(P/P1).
+# 4. The piston position is the specific volume at that instant; strokes are eased in time, heat transfer is linear in internal energy.
 # 5. Gas colour follows temperature (pale yellow cold, dark red hot); the dots on both diagrams and the piston show the same instant.
 total_frames = 4 * frames_per_process
 animation = FuncAnimation(fig, draw_frame, frames=total_frames, interval=1000 / frames_per_second)
 animation.save(output_path, writer=PillowWriter(fps=frames_per_second))
 print(f"T2={temperature_2:.1f} K  T3={temperature_3:.1f} K  T4={temperature_4:.1f} K  "
-      f"P2={gas_constant*temperature_2/volume_tdc:.0f} kPa  P3={pressure.max():.0f} kPa  "
-      f"efficiency={100*thermal_efficiency:.2f} %  check 1-1/r^(k-1)={100*(1-compression_ratio**(1-specific_heat_ratio)):.2f} %")
+      f"P2={gas_constant * temperature_2 / volume_tdc:.0f} kPa  P3={pressure.max():.0f} kPa  P4={gas_constant * temperature_4 / volume_bdc:.0f} kPa")
+print(f"u1={internal_energy_1:.1f}  u2={internal_energy_2:.1f}  u3={internal_energy_3:.1f}  u4={internal_energy_4:.1f} kJ/kg (reference differs from textbook tables; differences are what matter)")
+print(f"v1={volume_bdc:.4f}  v2={volume_tdc:.4f} m3/kg  net work={net_work:.1f} kJ/kg  efficiency={100 * thermal_efficiency:.2f} %  mep={mean_effective_pressure:.1f} kPa")
+print(f"per cylinder: net work={net_work_per_cylinder:.4f} kJ per cycle;  engine power={engine_power_kw:.2f} kW = {engine_power_kw * 1.341:.2f} hp")

@@ -13,10 +13,10 @@ from matplotlib.ticker import FuncFormatter
 from iapws import IAPWS97
 
 # ---------------- cycle inputs (edit these) ----------------
-boiler_pressure = 3.0                 # MPa
-condenser_pressure = 0.075            # MPa
-turbine_inlet_temperature = 350.0     # deg C
-pump_rise_shown_on_ts = 35.0          # K, how far state 4 is drawn above state 3 on the T-s diagram (true rise is a fraction of a kelvin)
+boiler_pressure = 10.0                # MPa
+condenser_pressure = 0.006            # MPa
+turbine_inlet_temperature = 480.0     # deg C
+pump_rise_shown_on_ts = 45.0          # K, how far state 4 is drawn above state 3 on the T-s diagram (true rise is a fraction of a kelvin)
 frames_by_process = [30, 30, 24, 42]  # turbine, condenser, pump, boiler
 frames_per_second = 15
 points_per_frame = 4
@@ -211,11 +211,11 @@ ts_traces, ts_dot = prepare_diagram(ts_axes, entropy, temperature_shown_on_ts, d
                                     "Entropy s (kJ/kg·K)", "Temperature T (°C)",
                                     [(18, 14), (16, -20), (-20, -8), (-20, 8)])
 ts_axes.set_xlim(-1.1, 9.4)
-ts_axes.set_ylim(0, 500)
+ts_axes.set_ylim(-130, 600)
 ts_axes.set_xticks([0, 2, 4, 6, 8])
-ts_axes.set_yticks([0, 100, 200, 300, 400])
+ts_axes.set_yticks([0, 100, 200, 300, 400, 500])
 ts_axes.set_title("T-s diagram", loc="left", pad=12)
-ts_axes.text(-0.8, 495, "3 → 4 not\nto scale", ha="left", va="top", color="#555555", linespacing=1.2)
+ts_axes.text(-0.8, 595, "3 → 4 not\nto scale", ha="left", va="top", color="#555555", linespacing=1.2)
 
 pv_traces, pv_dot = prepare_diagram(pv_axes, specific_volume, pressure_kpa, dome_volume, dome_pressure_kpa,
                                     "Volume v (m³/kg)", "Pressure P (kPa)",
@@ -223,7 +223,7 @@ pv_traces, pv_dot = prepare_diagram(pv_axes, specific_volume, pressure_kpa, dome
 pv_axes.set_xscale("log")
 pv_axes.set_yscale("log")
 pv_axes.set_xlim(1.2e-4, 90)
-pv_axes.set_ylim(1.8, 60000)
+pv_axes.set_ylim(0.4, 300000)
 pv_axes.set_xticks([1e-3, 1e-1, 10])
 pv_axes.set_yticks([10, 100, 1000, 10000])
 pv_axes.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))

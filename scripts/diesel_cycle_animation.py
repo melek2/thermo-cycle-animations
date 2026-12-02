@@ -9,28 +9,31 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Rectangle
 
 # ---------------- cycle inputs (edit these) ----------------
-compression_ratio = 15.0
-cutoff_ratio = 2.5                   # v3 / v2, sets how much heat is added
-specific_heat_ratio = 1.4            # k for air
-gas_constant = 0.287                 # kJ/kg.K
-cv = 0.718                           # kJ/kg.K
+intake_pressure = 95.0               # kPa, state 1
 intake_temperature = 300.0           # K, state 1
-intake_pressure = 100.0              # kPa, state 1
-cp = cv + gas_constant               # kJ/kg.K
+peak_pressure = 7200.0               # kPa, state 3 (end of heat addition)
+peak_temperature = 2150.0            # K, state 3
+gas_constant = 0.287                 # kJ/kg.K
+cv = 0.718                           # kJ/kg.K, evaluated at 300 K
+cp = 1.005                           # kJ/kg.K, evaluated at 300 K
+specific_heat_ratio = cp / cv
 frames_per_process = 30
 frames_per_second = 15
 output_path = "diesel_cycle.gif"
 
 # ---------------- the four corner states ----------------
 volume_bdc = gas_constant * intake_temperature / intake_pressure      # v1 = v4, m^3/kg
-volume_tdc = volume_bdc / compression_ratio                           # v2 = v3
-temperature_2 = intake_temperature * compression_ratio ** (specific_heat_ratio - 1)
-volume_3 = cutoff_ratio * volume_tdc
-temperature_3 = cutoff_ratio * temperature_2                          # constant pressure: T3/T2 = v3/v2
+temperature_2 = intake_temperature * (peak_pressure / intake_pressure) ** ((specific_heat_ratio - 1) / specific_heat_ratio)   # isentropic, P2 = P3
+volume_tdc = gas_constant * temperature_2 / peak_pressure             # v2
+compression_ratio = volume_bdc / volume_tdc
+temperature_3 = peak_temperature
+volume_3 = gas_constant * temperature_3 / peak_pressure
+cutoff_ratio = volume_3 / volume_tdc
 heat_added = cp * (temperature_3 - temperature_2)                     # q_in, kJ/kg
 temperature_4 = temperature_3 * (volume_3 / volume_bdc) ** (specific_heat_ratio - 1)
 heat_rejected = cv * (temperature_4 - intake_temperature)
 thermal_efficiency = 1 - heat_rejected / heat_added
+mean_effective_pressure = (heat_added - heat_rejected) / (volume_bdc - volume_tdc)   # kPa
 
 # ---------------- path through the cycle ----------------
 points_per_frame = 10
@@ -82,7 +85,7 @@ ts_axes = fig.add_subplot(grid[2])
 
 process_title = fig.text(0.5, 0.945, "", ha="center", va="center", fontsize=26, fontweight="bold")
 fig.text(0.5, 0.035,
-         f"Ideal Diesel cycle, constant specific heats:  r = {compression_ratio:g},  cutoff ratio = {cutoff_ratio:g},  "
+         f"Ideal Diesel cycle, constant specific heats:  r = {compression_ratio:.1f},  cutoff ratio = {cutoff_ratio:.2f},  "
          f"q in = {heat_added:.0f} kJ/kg,  efficiency = {100 * thermal_efficiency:.1f} %",
          ha="center", va="center", fontsize=18, color="#444444")
 
@@ -135,9 +138,9 @@ def prepare_diagram(axes, x_values, y_values, x_label, y_label, label_offsets):
 
 pv_traces, pv_dot = prepare_diagram(
     pv_axes, volume, pressure, "Specific volume v (m³/kg)", "Pressure P (kPa)",
-    [(24, 6), (-2, 24), (10, 24), (0, 26)])
-pv_axes.set_xlim(0, volume_bdc * 1.22)
-pv_axes.set_xticks([0.2, 0.4, 0.6, 0.8])
+    [(24, 6), (-4, 24), (24, 2), (0, 26)])
+pv_axes.set_xlim(-0.08 * volume_bdc, volume_bdc * 1.22)
+pv_axes.set_xticks([0, 0.2, 0.4, 0.6, 0.8])
 pv_axes.set_ylim(0, pressure.max() * 1.2)
 pv_axes.set_title("P-v diagram", loc="left", pad=14)
 
@@ -182,13 +185,13 @@ def draw_frame(frame_number):
 
 # Methods: diesel_cycle.gif
 # 1. Ideal air-standard Diesel cycle for 1 kg of air as an ideal gas with constant cv and k (cold-air-standard).
-# 2. Corner states from T1, P1, the compression ratio and the cutoff ratio: isentropic relations for 1-2 and 3-4, constant pressure for 2-3 (q_in = cp*dT), constant volume for 4-1 (q_out = cv*dT).
+# 2. Corner states from T1, P1 and the peak pressure and temperature (state 3); the compression and cutoff ratios follow from them. Isentropic relations for 1-2 and 3-4, constant pressure for 2-3 (q_in = cp*dT), constant volume for 4-1 (q_out = cv*dT).
 # 3. Entropy is plotted relative to state 1: s - s1 = cv ln(T/T1) + R ln(v/v1).
 # 4. The piston position is the specific volume at that instant; strokes are eased in time, heat addition is linear in volume and heat rejection linear in temperature.
 # 5. Gas colour follows temperature (pale yellow cold, dark red hot); the dots on both diagrams and the piston show the same instant.
 total_frames = 4 * frames_per_process
 animation = FuncAnimation(fig, draw_frame, frames=total_frames, interval=1000 / frames_per_second)
 animation.save(output_path, writer=PillowWriter(fps=frames_per_second))
-print(f"T2={temperature_2:.1f} K  T3={temperature_3:.1f} K  T4={temperature_4:.1f} K  "
-      f"P2={gas_constant*temperature_2/volume_tdc:.0f} kPa  P3={pressure.max():.0f} kPa  "
-      f"efficiency={100*thermal_efficiency:.2f} %  check formula={100*(1-compression_ratio**(1-specific_heat_ratio)*(cutoff_ratio**specific_heat_ratio-1)/(specific_heat_ratio*(cutoff_ratio-1))):.2f} %  q_in={heat_added:.1f} kJ/kg")
+print(f"T2={temperature_2:.1f} K  T3={temperature_3:.1f} K  T4={temperature_4:.1f} K  P2=P3={peak_pressure:.0f} kPa  P4={gas_constant * temperature_4 / volume_bdc:.0f} kPa")
+print(f"v1={volume_bdc:.4f}  v2={volume_tdc:.4f}  v3={volume_3:.4f} m3/kg  compression ratio={compression_ratio:.2f}  cutoff ratio={cutoff_ratio:.3f}")
+print(f"q_in={heat_added:.1f}  q_out={heat_rejected:.1f} kJ/kg  efficiency={100 * thermal_efficiency:.2f} %  mep={mean_effective_pressure:.1f} kPa")
